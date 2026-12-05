@@ -38,13 +38,13 @@ class StafflibTest(unittest.TestCase):
     def test_validate_name(self):
         for n in ["fix-login", "a", "a_b-1"]:
             stafflib.validate_name(n)
-        for n in ["", "A", "x" * 33, "a/b", "한"]:
+        for n in ["", "A", "x" * 33, "a/b", "한", "a\n"]:
             self.raises("name_invalid", stafflib.validate_name, n)
 
     def test_validate_manager(self):
         for m in [None, "t2", "vps/t7"]:
             stafflib.validate_manager(m)
-        for m in ["t2; rm", ""]:
+        for m in ["t2; rm", "", "t2\n"]:
             self.raises("manager_invalid", stafflib.validate_manager, m)
 
     def test_slug(self):

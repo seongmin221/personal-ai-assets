@@ -21,14 +21,14 @@ class StaffError(Exception):
 
 
 def validate_name(name: str) -> None:
-    if not isinstance(name, str) or not NAME_RE.match(name):
+    if not isinstance(name, str) or not NAME_RE.fullmatch(name):
         raise StaffError("name_invalid", 2, name=name)
 
 
 def validate_manager(addr: Optional[str]) -> None:
     if addr is None:
         return
-    if not isinstance(addr, str) or not MANAGER_RE.match(addr):
+    if not isinstance(addr, str) or not MANAGER_RE.fullmatch(addr):
         raise StaffError("manager_invalid", 2, manager=addr)
 
 
