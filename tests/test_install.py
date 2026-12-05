@@ -65,6 +65,25 @@ class InstallTest(unittest.TestCase):
         self.assertIn("nope", r.stderr)
         self.assertFalse(os.path.lexists(self.link("alpha")))
 
+    def test_empty_skill_list_is_usage_error(self):
+        for value in ("", ",", " , "):
+            r = self.run_install("--skills", value)
+            self.assertEqual(r.returncode, 2, (value, r.stderr))
+            self.assertIn("usage", r.stderr.lower())
+            self.assertFalse(os.path.lexists(self.target))
+
+    def test_names_are_trimmed(self):
+        r = self.run_install("--skills", "alpha, beta")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.islink(self.link("beta")))
+
+    def test_refuses_target_that_is_repo_skills_folder(self):
+        os.symlink(os.path.join(self.repo, "skills"), self.target)
+        r = self.run_install("-s", "alpha")
+        self.assertEqual(r.returncode, 2)
+        self.assertTrue(os.path.isdir(self.src("alpha")))
+        self.assertFalse(os.path.islink(self.src("alpha")))
+
     def test_rerun_is_up_to_date(self):
         self.run_install("-s", "alpha")
         r = self.run_install("-s", "alpha")
@@ -97,9 +116,11 @@ class InstallTest(unittest.TestCase):
         r = self.run_install("-s", "alpha")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(os.readlink(self.link("alpha")), self.src("alpha"))
-        backups = [n for n in os.listdir(self.target) if n.startswith("alpha.backup-")]
+        self.assertEqual(sorted(os.listdir(self.target)), ["alpha"])  # 백업은 스킬 폴더 밖에 둔다
+        backup_dir = self.target + ".backup"
+        backups = [n for n in os.listdir(backup_dir) if n.startswith("alpha-")]
         self.assertEqual(len(backups), 1)
-        with open(os.path.join(self.target, backups[0], "SKILL.md")) as f:
+        with open(os.path.join(backup_dir, backups[0], "SKILL.md")) as f:
             self.assertEqual(f.read(), "old copy")
         self.assertIn("backup", r.stdout)
 

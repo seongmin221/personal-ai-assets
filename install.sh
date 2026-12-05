@@ -10,7 +10,8 @@
 # 이미 설치돼 있으면 갱신한다:
 #   이 저장소를 가리키는 링크  → 그대로 (git pull 만으로 내용이 바뀐다)
 #   다른 곳·끊긴 링크          → 이 저장소로 다시 건다
-#   실제 폴더(복사본)          → <이름>.backup-<시각> 으로 옮겨 두고 링크를 건다 (지우지 않는다)
+#   실제 폴더(복사본)          → <대상>.backup/<이름>-<시각> 으로 옮겨 두고 링크를 건다 (지우지 않는다.
+#                                 스킬 폴더 밖에 두어 옛 복사본이 스킬로 다시 읽히지 않게 한다)
 #
 # 종료 코드: 0 성공 / 1 설치 중 실패 / 2 잘못된 인자·없는 스킬
 set -uo pipefail
@@ -61,8 +62,11 @@ if [ -z "$REQUESTED" ]; then
 else
   SELECTED=""
   missing=""
+  names=()
   IFS=',' read -r -a names <<< "${REQUESTED#,}"
-  for n in "${names[@]}"; do
+  # bash 3.2 는 set -u 에서 빈 배열을 "${names[@]}" 로 펼치면 unbound variable 로 죽는다.
+  for n in ${names[@]+"${names[@]}"}; do
+    n="${n#"${n%%[![:space:]]*}"}"; n="${n%"${n##*[![:space:]]}"}"   # 앞뒤 공백 제거
     [ -n "$n" ] || continue
     if printf '%s\n' "$ALL" | grep -qxF -- "$n"; then
       printf '%s\n' "$SELECTED" | grep -qxF -- "$n" || SELECTED="$SELECTED"$'\n'"$n"
@@ -75,6 +79,11 @@ else
     exit 2
   fi
   SELECTED="${SELECTED#$'\n'}"
+  if [ -z "$SELECTED" ]; then
+    echo "no skill names given to --skills" >&2
+    usage
+    exit 2
+  fi
 fi
 
 if [ -z "$SELECTED" ]; then
@@ -86,7 +95,14 @@ run() {
   if [ "$DRY_RUN" = 1 ]; then echo "  would run: $*"; else "$@"; fi
 }
 
+# 대상 폴더가 이 저장소의 skills 폴더 자체면(심링크 포함) 스킬 폴더를 백업으로 옮기고 자기 자신을 가리키는 링크를 만들게 된다.
+if [ -d "$TARGET" ] && [ "$(cd "$TARGET" && pwd -P)" = "$SKILLS_DIR" ]; then
+  echo "target $TARGET is this repo's skills folder; nothing to install" >&2
+  exit 2
+fi
+
 [ -d "$TARGET" ] || run mkdir -p "$TARGET" || exit 1
+BACKUP_DIR="${TARGET%/}.backup"
 
 status=0
 while IFS= read -r name; do
@@ -97,15 +113,26 @@ while IFS= read -r name; do
       echo "up to date: $name"
       continue
     fi
-    echo "updated: $name (was -> $(readlink "$dest"))"
-    run ln -sfn "$src" "$dest" || status=1
+    old="$(readlink "$dest")"
+    if run ln -sfn "$src" "$dest"; then
+      echo "updated: $name (was -> $old)"
+    else
+      echo "failed: $name" >&2; status=1
+    fi
   elif [ -e "$dest" ]; then
-    backup="$dest.backup-$(date +%Y%m%d%H%M%S)"
-    echo "updated: $name (existing folder moved to backup $(basename "$backup"))"
-    { run mv "$dest" "$backup" && run ln -s "$src" "$dest"; } || status=1
+    backup="$BACKUP_DIR/$name-$(date +%Y%m%d%H%M%S)"
+    if { [ -d "$BACKUP_DIR" ] || run mkdir -p "$BACKUP_DIR"; } \
+        && [ ! -e "$backup" ] && run mv "$dest" "$backup" && run ln -s "$src" "$dest"; then
+      echo "updated: $name (existing copy moved to backup $backup)"
+    else
+      echo "failed: $name" >&2; status=1
+    fi
   else
-    echo "installed: $name"
-    run ln -s "$src" "$dest" || status=1
+    if run ln -s "$src" "$dest"; then
+      echo "installed: $name"
+    else
+      echo "failed: $name" >&2; status=1
+    fi
   fi
 done <<< "$SELECTED"
 
