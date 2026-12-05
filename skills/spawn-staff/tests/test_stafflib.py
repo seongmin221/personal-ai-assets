@@ -104,7 +104,11 @@ class StafflibTest(unittest.TestCase):
         m = stafflib.first_message("fix-login", "/w/HANDOFF.md", "t2")
         for s in ['You are staff "fix-login"', "/w/HANDOFF.md", "delete the HANDOFF.md", "hc send t2"]:
             self.assertIn(s, m)
-        self.assertNotIn("hc send", stafflib.first_message("fix-login", "/w/HANDOFF.md", None))
+        self.assertNotIn("\n", m)
+        self.assertIn("Manager: t2", m)
+        m0 = stafflib.first_message("fix-login", "/w/HANDOFF.md", None)
+        self.assertNotIn("hc send", m0)
+        self.assertNotIn("\n", m0)
 
     def test_fill_handoff(self):
         text = "---\nworktree: ?\ntitle: t\n---\nbody\n"

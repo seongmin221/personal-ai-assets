@@ -11,7 +11,7 @@ SPAWN = os.path.join(HERE, "..", "scripts", "spawn.sh")
 FAKE = """#!/usr/bin/env bash
 if [ -n "${FAKE_HERDR_RM:-}" ]; then rm -rf "$FAKE_HERDR_RM"; fi
 for a in "$@"; do printf '%s\\n' "$a" >> "$HOME/herdr.log"; done
-printf '%s' "${FAKE_HERDR_OUT:-{\\"pane\\":\\"p1\\",\\"terminal\\":\\"t9\\"}}"
+printf '%s' "${FAKE_HERDR_OUT:-{\\"space\\":\\"s1\\",\\"tab\\":\\"b1\\",\\"terminal\\":\\"t9\\"}}"
 exit "${FAKE_HERDR_CODE:-0}"
 """
 
@@ -89,7 +89,8 @@ class SpawnTest(unittest.TestCase):
         self.assertIn("false", out["argv"])
         self.assertIn('["claude","--dangerously-skip-permissions"]', out["argv"])
         self.assertNotIn("--name", out["argv"])
-        self.assertNotIn("pane", out)
+        self.assertNotIn("space", out)
+        self.assertNotIn("tab", out)
         self.assertNotIn("terminal", out)
         self.assertFalse(os.path.exists(self.wt))
         self.assertFalse(os.path.exists(self.staff))
@@ -102,7 +103,9 @@ class SpawnTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out["worktree"], self.wt)
         self.assertEqual(out["terminal"], "t9")
-        self.assertEqual(out["pane"], "p1")
+        self.assertEqual(out["space"], "s1")
+        self.assertEqual(out["tab"], "b1")
+        self.assertNotIn("pane", out)
         self.assertTrue(out["created_branch"])
         self.assertFalse(out["dirty"])
         self.assertEqual(out["staff_dir"], self.staff)
@@ -120,6 +123,7 @@ class SpawnTest(unittest.TestCase):
         with open(os.path.join(self.staff, "staff.json")) as f:
             sj = json.load(f)
         self.assertEqual(sj["staff_address"], "t9")
+        self.assertEqual(sj["space"], "s1")
         self.assertEqual(sj["status"], "starting")
         self.assertEqual(sj["manager"], "t2")
         self.assertEqual(sj["worktree"], self.wt)
@@ -132,6 +136,7 @@ class SpawnTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("--folder") + 1], self.wt)
         task = "\n".join(argv[argv.index("--task") + 1:argv.index("--focus")])
         self.assertIn("hc send t2", task)
+        self.assertEqual(argv[argv.index("--task") + 2], "--focus")
         self.assertIn(os.path.join(self.staff, "HANDOFF.md"), task)
         self.assertNotIn("--name", argv)
 
@@ -140,6 +145,26 @@ class SpawnTest(unittest.TestCase):
         code, out = self.run_spawn(branch="b")
         self.assertEqual(code, 0, out)
         self.assertFalse(out["created_branch"])
+
+    def test_existing_branch_base_commit_is_branch_tip(self):
+        self.git("checkout", "-q", "-b", "b")
+        with open(os.path.join(self.proj, "b.txt"), "w") as f:
+            f.write("b\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "b")
+        tip = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.assertNotEqual(tip, self.head)
+        code, out = self.run_spawn("--dry-run", branch="b")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["base_commit"], tip)
+        code, out = self.run_spawn(branch="b")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["base_commit"], tip)
+        with open(os.path.join(self.staff, "HANDOFF.md")) as f:
+            self.assertIn("base_commit: %s\n" % tip, f.read().split("---")[1])
+        with open(os.path.join(self.staff, "staff.json")) as f:
+            self.assertEqual(json.load(f)["base_commit"], tip)
 
     def test_branch_in_use_rolls_back(self):
         code, out = self.run_spawn(branch="main")

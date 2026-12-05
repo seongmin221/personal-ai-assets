@@ -104,7 +104,7 @@ def first_message(name: str, handoff_path: str, manager: Optional[str]) -> str:
         'then follow "재개 시 첫 행동".' % (name, handoff_path)
     )
     if manager:
-        msg += '\nManager: %s (report with: hc send %s "...").' % (manager, manager)
+        msg += ' Manager: %s (report with: hc send %s "...").' % (manager, manager)
     return msg
 
 

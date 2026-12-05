@@ -95,12 +95,16 @@ def spawn(args, undo):
     handoff_path = os.path.join(staff_dir, "HANDOFF.md")
     task = stafflib.first_message(args.name, handoff_path, args.manager)
     cmd = _herdr_argv(worktree, args.name, task)
-    has_branch = subprocess.run(
-        ["git", "-C", top, "show-ref", "--verify", "--quiet", "refs/heads/" + args.branch],
-        capture_output=True).returncode == 0
+    tip = subprocess.run(
+        ["git", "-C", top, "rev-parse", "--verify", "--quiet",
+         "refs/heads/" + args.branch + "^{commit}"],
+        capture_output=True, text=True)
+    has_branch = tip.returncode == 0
+    # 있는 브랜치는 그 끝 커밋에서, 새 브랜치는 저장소 HEAD 에서 시작한다.
+    base_commit = tip.stdout.strip() if has_branch else info["head"]
     result = {
         "name": args.name, "repo": top, "worktree": worktree, "branch": args.branch,
-        "base_commit": info["head"], "staff_dir": staff_dir,
+        "base_commit": base_commit, "staff_dir": staff_dir,
         "created_branch": not has_branch, "dirty": info["dirty"],
     }
     if args.dry_run:
@@ -130,13 +134,14 @@ def spawn(args, undo):
         text = f.read()
     text = stafflib.fill_handoff(text, {
         "name": args.name, "created_at": created_at, "repo": top, "worktree": worktree,
-        "branch": args.branch, "base_commit": info["head"], "manager": args.manager,
+        "branch": args.branch, "base_commit": base_commit, "manager": args.manager,
     })
     with open(handoff_path, "w", encoding="utf-8") as f:
         f.write(text)
     record = {
         "name": args.name, "repo": top, "worktree": worktree, "branch": args.branch,
-        "base_commit": info["head"], "manager": args.manager, "staff_address": None,
+        "base_commit": base_commit, "manager": args.manager, "staff_address": None,
+        "space": None,
         "created_at": created_at, "status": "starting",
     }
     staff_json = os.path.join(staff_dir, "staff.json")
@@ -145,8 +150,10 @@ def spawn(args, undo):
     # 6. Herdr 공간
     out = _launch(cmd)
     record["staff_address"] = out["terminal"]
+    record["space"] = out.get("space")
     _write_json(staff_json, record)
-    result["pane"] = out.get("pane")
+    result["space"] = out.get("space")
+    result["tab"] = out.get("tab")
     result["terminal"] = out["terminal"]
     return result
 
