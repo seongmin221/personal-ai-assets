@@ -72,7 +72,7 @@ Herdr 앱에서 쓰는 Claude 세션이 작업 하나를 떼어 내, 그 프로�
 - worktree 경로: `<worktrees.directory 또는 ~/.herdr/worktrees>/<repo 이름>/<브랜치 슬러그>` (슬래시는 `-`).
 - 직원 기록 폴더: `~/.claude/staff/<name>/`
   - `HANDOFF.md`: 인수인계 문서. **인수인계가 끝나면 지운다** (사용자 결정): 직원이 읽은 뒤 스스로 삭제한다 (직원 흐름 참고). 따라서 직원이 나중에 다시 볼 수 없으므로, 직원이 작업 내내 필요한 것(매니저 주소, 브랜치, worktree)은 `staff.json` 에도 둔다.
-  - `staff.json`: `{name, repo, worktree, branch, base_commit, manager, staff_address, created_at, status}`. `manager` 는 매니저 모드가 아니면 `null`. `status` 는 `starting → working → done` (매니저가 갱신).
+  - `staff.json`: `{name, repo, worktree, branch, base_commit, manager, staff_address, space, created_at, status}`. `manager` 는 매니저 모드가 아니면 `null`. `status` 는 `starting → working → done` (매니저가 갱신).
 
 인수인계 문서를 worktree 안이 아닌 별도 폴더에 두는 이유: 직원의 커밋에 섞이지 않게 하기 위해서다.
 
@@ -172,12 +172,12 @@ spawn.sh --repo <경로> --name <이름> --branch <브랜치> --handoff-file <�
 3. `git worktree add` (있는 브랜치면 체크아웃, 없으면 `-b <branch> <path> HEAD`).
 4. `~/.claude.json` 의 `projects[<worktree 절대경로>]` 에 신뢰 표시(`hasTrustDialogAccepted: true`)를 넣는다. 파일을 읽어 그 키만 바꾸고 원자적으로 다시 쓴다 (임시 파일 + rename). 다른 키는 건드리지 않는다. 실행 중인 Claude 세션들도 이 파일을 쓰므로 쓰기 직전에 다시 읽는다.
 5. 기록 폴더에 `HANDOFF.md`(frontmatter 의 worktree·branch·base_commit 을 스크립트가 채움)와 `staff.json` 작성.
-6. `herdr-app do space.new --folder <worktree> --tab <name> --argv '["claude","--dangerously-skip-permissions"]' --task "<첫 메시지>" --focus false`. 공간 이름은 주지 않는다 (빌더 판단: Herdr worktree mod 처럼 이름 없는 공간이어야 worktree 폴더를 따라 원래 저장소 아래에 묶여 보인다). 이름은 탭에 준다. 출력의 `{pane, terminal}` 에서 직원 주소(`terminal`)를 받아 `staff.json` 의 `staff_address` 에 적는다.
+6. `herdr-app do space.new --folder <worktree> --tab <name> --argv '["claude","--dangerously-skip-permissions"]' --task "<첫 메시지>" --focus false`. 공간 이름은 주지 않는다 (빌더 판단: Herdr worktree mod 처럼 이름 없는 공간이어야 worktree 폴더를 따라 원래 저장소 아래에 묶여 보인다). 이름은 탭에 준다. 출력의 `{space, tab, terminal}` 에서 직원 주소(`terminal`)와 공간 id(`space`)를 받아 `staff.json` 의 `staff_address`·`space` 에 적는다.
 7. 6 이 실패하면 3–5 를 되돌린다 (worktree 제거, 새로 만든 브랜치 삭제, 기록 폴더 삭제, 신뢰 항목 제거). 앞 단계가 실패하면 그때까지 만든 것만 되돌린다.
 
 `--dry-run` 은 아무것도 만들지 않고 계산된 경로·명령을 JSON 으로 출력한다 (미리보기와 테스트용).
 
-출력: `{name, worktree, branch, base_commit, staff_dir, pane, terminal}`.
+출력: `{name, repo, worktree, branch, base_commit, staff_dir, created_branch, dirty, space, tab, terminal}`. `base_commit` 은 새 브랜치면 대상 저장소 HEAD, 이미 있는 브랜치면 그 브랜치 끝 커밋이다.
 
 ## 알려진 위험
 
