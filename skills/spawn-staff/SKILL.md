@@ -69,18 +69,15 @@ SCRIPTS="$(python3 -c 'import os,sys;print(os.path.join(os.path.dirname(os.path.
 
 - 코드 3 이면 `cmd` 와 `stderr` 를 보여주고 중단한다. 단 `herdr_failed` 와 코드 4 `unexpected` 는 중단 전에 아래 남은 공간 점검을 먼저 한다.
 - 실패 JSON 에 `warnings` 가 있으면 되돌리기에 실패한 단계다. 그대로 전달하고 남은 것(worktree, 브랜치, `~/.claude/staff/<name>/`, `~/.claude.json` 신뢰 항목)을 사용자가 정리하도록 알린다.
-- 알려진 한계: Herdr 공간이 이미 떴는데 그 뒤에 실패하면 스크립트는 실행 중인 세션 아래의 worktree 를 되돌린다. 이런 경우는 두 가지다. ① `herdr_failed` 인데 `returncode` 가 0 이거나 `stdout` 이 비어 있지 않음 (공간은 떴지만 출력에 `terminal` 이 없거나 JSON 이 아님) ② `--dry-run` 없이 실행한 뒤 코드 4 `unexpected` (예: 공간 생성 뒤 `staff.json` 다시 쓰기 실패). 그래서 `herdr_failed` 나 `unexpected` 로 실패하면 중단하기 전에 반드시 아래 읽기 전용 점검을 한다. 그런 공간이 있으면, 실행 중인 직원 세션 아래의 worktree·기록이 되돌려졌다고 알리고 그 공간을 닫아 달라고 한다. `herdr-app do` 로 직접 닫지 않는다.
+- 알려진 한계: Herdr 공간이 이미 떴는데 그 뒤에 실패하면 스크립트는 실행 중인 세션 아래의 worktree 를 되돌린다. 이런 경우는 두 가지다. ① `herdr_failed` 인데 `returncode` 가 0 이거나 `stdout` 이 비어 있지 않음 (공간은 떴지만 출력에 `terminal` 이 없거나 JSON 이 아님) ② `--dry-run` 없이 실행한 뒤 코드 4 `unexpected` (예: 공간 생성 뒤 `staff.json` 다시 쓰기 실패). 그래서 `herdr_failed` 나 `unexpected` 로 실패하면 중단하기 전에 반드시 아래 남은 공간 점검을 한다. 그런 공간이 있으면, 실행 중인 직원 세션 아래의 worktree·기록이 되돌려졌다고 알리고 그 공간을 닫아 달라고 한다. `herdr-app do` 로 직접 닫지 않는다.
 
-  ```bash
-  herdr-app ls | python3 -c 'import json,sys
-  wt,name=sys.argv[1],sys.argv[2]
-  for s in json.load(sys.stdin).get("spaces",[]):
-      for t in s.get("tabs",[]):
-          if s.get("folder")==wt or t.get("name")==name:
-              print(s.get("id"),s.get("folder"),t.get("name"),[x.get("terminal") for x in t.get("terminals",[])])' "<worktree>" "<name>"
-  ```
+남은 공간 점검 (읽기 전용). `<worktree>` 는 `--dry-run` 이 준 경로다. 공간은 worktree 폴더로 열리므로 폴더로만 맞춘다 (탭 이름은 다른 공간과 겹칠 수 있다).
 
-  `<worktree>` 는 `--dry-run` 이 준 경로, `<name>` 은 직원 이름(탭 이름)이다. 출력이 있으면 그 공간이 남아 있는 것이다.
+```bash
+herdr-app ls | python3 -c 'import json,sys; wt=sys.argv[1]; [print(s.get("id"), s.get("folder"), [t.get("name") for t in s.get("tabs",[])]) for s in json.load(sys.stdin).get("spaces",[]) if s.get("folder")==wt]' "<worktree>"
+```
+
+출력이 있으면 그 공간이 남아 있는 것이다.
 
 ### 6. 시작 확인 (매니저 모드)
 
